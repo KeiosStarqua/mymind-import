@@ -128,6 +128,7 @@ def main():
             channel="msedge",
             headless=False,
             args=["--disable-blink-features=AutomationControlled"],
+            ignore_default_args=["--disable-extensions"],
         )
         try:
             page = context.new_page()
@@ -149,7 +150,7 @@ def main():
                     wait_ready(page)
                     page.evaluate("document.body && document.body.focus && document.body.focus()")
                     press_hotkey(page)
-                    page.wait_for_timeout(900)
+                    page.wait_for_timeout(5000)
                     print(f"[{i:03}] Hotkey OK -> {u}")
                 except Exception as e:
                     print(f"[WARN] Lỗi URL #{i}: {u} -> {e}")
