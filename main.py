@@ -31,24 +31,42 @@ def _dispatch():
         from restore_fabric import main as fabric_main
         return fabric_main()
 
-    first = args[0]
-    # Optional explicit source flag
-    if first.startswith("--source="):
-        source = first.split("=", 1)[1].strip().lower()
-        path = args[1] if len(args) > 1 else None
-    else:
-        path = first
-        source = "raindrop" if _is_csv_target(path) else "fabric"
+    # Extract optional flags we want to pass through (currently --directly) but
+    # ignore them for source detection
+    passthrough_flags: list[str] = []
+    filtered_positionals: list[str] = []
+    source = None
 
-    # We patch sys.argv so submodule mains can read their expected argv[1]
+    for a in args:
+        if a.startswith("--source="):
+            source = a.split("=", 1)[1].strip().lower()
+        elif a == "--directly":
+            passthrough_flags.append(a)
+        elif a.startswith("--"):
+            # Unknown flag -> pass through to submodule unchanged
+            passthrough_flags.append(a)
+        else:
+            filtered_positionals.append(a)
+
+    path = filtered_positionals[0] if filtered_positionals else None
+    if source is None:
+        if path and _is_csv_target(path):
+            source = "raindrop"
+        else:
+            source = "fabric"
+
+    # We patch sys.argv so submodule mains can read their expected argv
     old_argv = sys.argv[:]
     try:
         if source == "raindrop":
             from restore_raindrop import main as raindrop_main
-            sys.argv = [old_argv[0]] + ([path] if path else [])
+            # Pass through flags (e.g., --directly) and optional path
+            new_argv = [old_argv[0]] + passthrough_flags + ([path] if path else [])
+            sys.argv = new_argv
             return raindrop_main()
         else:
             from restore_fabric import main as fabric_main
+            # Fabric doesn't currently recognize --directly; do not pass flags
             sys.argv = [old_argv[0]] + ([path] if path else [])
             return fabric_main()
     finally:
