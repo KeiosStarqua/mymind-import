@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 from restore_fabric.os_utils import resolve_edge_profile_dir
 from restore_fabric.bookmarks import normalize_filter, wait_ready
-from restore_fabric.mymind import trigger_mymind_save_os
+from mymind_save import trigger_mymind_save_os
 
 
 # Mặc định dùng file CSV nằm ở project root

@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 
 from .os_utils import resolve_edge_profile_dir, to_file_url
 from .bookmarks import extract_urls_in_dt, normalize_filter, wait_ready
-from .mymind import trigger_mymind_save_os
+from mymind_save import trigger_mymind_save_os
 
 
 DEFAULT_FILE_URL = r"file:///C:/Users/taqua/Downloads/Fabric%20Export%201757337198203/Bookmarks.html"
