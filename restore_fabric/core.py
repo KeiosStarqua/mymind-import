@@ -87,7 +87,7 @@ def main():
                 context=context,
                 urls=urls,
                 save_cb=trigger_mymind_save_os,
-                config=RunConfig(wait_ms=5000, retries=0, backoff_ms=800, dom_timeout_ms=30000),
+                config=RunConfig(wait_ms=wait_ms, retries=retries, backoff_ms=backoff_ms, dom_timeout_ms=dom_timeout_ms, dry_run=dry_run),
             )
             if summary.failed == 0:
                 print("[✓] Xong.")
