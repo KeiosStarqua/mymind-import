@@ -8,7 +8,7 @@ from urllib.parse import urlsplit, unquote
 from urllib import request as urlrequest, error as urlerror
 from playwright.sync_api import sync_playwright
 
-from restore_fabric.os_utils import resolve_edge_profile_dir, is_macos
+from restore_fabric.os_utils import resolve_edge_profile_dir, is_macos, load_env_from_project_root
 from restore_fabric.bookmarks import normalize_filter, wait_ready
 from mymind_save import trigger_mymind_save_os
 from restore_fabric.browser_runner import run_urls, RunConfig, RunSummary
@@ -209,6 +209,11 @@ def send_to_mymind_api(urls: list[str], config: RunConfig | None = None) -> RunS
         return RunSummary(total=len(items), ok=0, failed=0)
 
     endpoint = "https://access.mymind.com/objects"
+    # Ensure .env is loaded if present
+    try:
+        load_env_from_project_root()
+    except Exception:
+        pass
     jwt = os.environ.get("MYMIND_JWT")
     cookies = os.environ.get("MYMIND_COOKIES")
     headers = _mymind_api_headers(jwt, cookies)

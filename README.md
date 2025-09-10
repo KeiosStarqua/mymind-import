@@ -142,3 +142,17 @@ Notes:
 - For each URL, the tool POSTs to https://access.mymind.com/objects a Note payload containing a link to the URL (similar to your browser request).
 - Retries are minimal; check console output for [WARN] lines if any URL fails.
 - This mode skips launching a browser and extensions.
+
+
+
+## 11) .env convenience
+You can place a .env file in the project root to set environment variables automatically.
+This repository auto-loads .env at startup, without extra dependencies.
+
+Common keys:
+- MYMIND_COOKIES: Full cookie string from your browser, e.g. _cid=...; _jwt=...
+- MYMIND_JWT: JWT token alone; the app will send it as Cookie: _jwt=<token>
+
+Notes:
+- .env is already git-ignored in this repo; keep your credentials private.
+- Variables already present in the environment are not overridden by .env unless explicitly coded otherwise.

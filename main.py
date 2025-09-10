@@ -15,6 +15,8 @@ import builtins
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from restore_fabric.os_utils import load_env_from_project_root
+
 
 def _setup_logging_once() -> None:
     """Initialize file logging and wrap builtins.print to also log.
@@ -134,8 +136,12 @@ def _dispatch():
         sys.argv = old_argv
 
 
-# Initialize logging as soon as module is imported
+# Initialize logging and load .env as soon as module is imported
 _setup_logging_once()
+try:
+    load_env_from_project_root()
+except Exception:
+    pass
 
 if __name__ == "__main__":
     _dispatch()
