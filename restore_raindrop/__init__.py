@@ -5,8 +5,9 @@ from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright
 
 from restore_fabric.os_utils import resolve_edge_profile_dir
-from restore_fabric.bookmarks import normalize_filter, wait_ready
+from restore_fabric.bookmarks import normalize_filter
 from mymind_save import trigger_mymind_save_os
+from restore_fabric.browser_runner import run_urls, RunConfig
 
 
 # Mặc định dùng file CSV nằm ở project root
@@ -90,19 +91,16 @@ def main():
             ignore_default_args=["--disable-extensions"],
         )
         try:
-            page = context.new_page()
-            page.bring_to_front()
-            for i, u in enumerate(urls, 1):
-                try:
-                    page.goto(u, wait_until="domcontentloaded")
-                    wait_ready(page)
-                    page.evaluate("document.body && document.body.focus && document.body.focus()")
-                    trigger_mymind_save_os()
-                    page.wait_for_timeout(5000)
-                    print(f"[{i:03}] Hotkey OK -> {u}")
-                except Exception as e:
-                    print(f"[WARN] Lỗi URL #{i}: {u} -> {e}")
-            print("[✓] Xong.")
+            summary = run_urls(
+                context=context,
+                urls=urls,
+                save_cb=trigger_mymind_save_os,
+                config=RunConfig(wait_ms=5000, retries=0, backoff_ms=800, dom_timeout_ms=30000),
+            )
+            if summary.failed == 0:
+                print("[✓] Xong.")
+            else:
+                print(f"[i] Hoàn tất với lỗi: {summary.failed}")
         finally:
             context.close()
 
