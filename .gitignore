@@ -73,3 +73,6 @@ Desktop.ini
 
 # tools
 uv.lock
+
+# Data
+.csv
