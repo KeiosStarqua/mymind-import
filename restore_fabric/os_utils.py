@@ -1,0 +1,48 @@
+import os
+import platform
+from pathlib import Path
+from urllib.parse import quote
+
+
+def is_windows():
+    return platform.system().lower().startswith("win")
+
+
+def is_macos():
+    return platform.system().lower() == "darwin"
+
+
+def resolve_edge_profile_dir() -> Path:
+    """
+    Trả về thư mục profile Edge (user-data-dir) để dùng extension đã cài.
+    Có thể override bằng biến môi trường EDGE_PROFILE_DIR.
+    """
+    env = os.environ.get("EDGE_PROFILE_DIR")
+    if env:
+        return Path(env).expanduser()
+
+    if is_windows():
+        base = os.environ.get("LOCALAPPDATA", "")
+        return Path(base) / "Microsoft" / "Edge" / "User Data"
+    elif is_macos():
+        return Path.home() / "Library" / "Application Support" / "Microsoft Edge"
+    else:
+        return Path.home() / ".config" / "microsoft-edge"
+
+
+def to_file_url(s: str) -> str:
+    """
+    Nhận vào đường dẫn file hoặc sẵn file://, trả về URL file:// hợp lệ.
+    """
+    if s.lower().startswith("file://"):
+        return s
+    p = Path(s)
+    if not p.exists():
+        raise FileNotFoundError(f"Không tìm thấy file: {s}")
+    # Windows cần dạng /C:/path...
+    if is_windows():
+        drive = p.drive.rstrip(":").upper()
+        rest = str(p).replace("\\", "/").split(":", 1)[-1]
+        return f"file:///{drive}:{quote(rest)}"
+    else:
+        return f"file://{quote(str(p))}"
