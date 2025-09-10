@@ -1,0 +1,16 @@
+{
+	"output": {
+		"filePath": "target/sgcl-output.md",
+		"style": "markdown"
+	},
+	"ignore": {
+		"useGitignore": true,
+		"useDefaultPatterns": true,
+		"customPatterns": [
+          "public",
+          "migrations",
+          "docs",
+          "*.csv"
+        ]
+	}
+}
