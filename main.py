@@ -10,7 +10,68 @@
 #   python main.py --source=raindrop path\to.csv -> Raindrop (specified CSV)
 
 import sys
+import logging
+import builtins
+from pathlib import Path
 from urllib.parse import urlsplit
+
+
+def _setup_logging_once() -> None:
+    """Initialize file logging and wrap builtins.print to also log.
+
+    This is idempotent and safe to run on import. It appends to .log in the
+    project root, with timestamps. Console output remains unchanged.
+    """
+    if getattr(_setup_logging_once, "_done", False):
+        return
+
+    log_path = Path(__file__).resolve().parent / ".log"
+
+    logger = logging.getLogger("restore_fabric_app")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False  # avoid duplicate logs to root
+
+    # Add a single FileHandler pointing to .log if not already present
+    need_fh = True
+    for h in list(logger.handlers):
+        if isinstance(h, logging.FileHandler):
+            # If handler already targets the same file, reuse it
+            try:
+                if getattr(h, "baseFilename", None) and Path(getattr(h, "baseFilename")).resolve() == log_path.resolve():
+                    need_fh = False
+                    break
+            except Exception:
+                pass
+    if need_fh:
+        fh = logging.FileHandler(log_path, mode="a", encoding="utf-8")
+        fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+        fh.setFormatter(fmt)
+        logger.addHandler(fh)
+
+    # Wrap builtins.print so messages are also logged at INFO level
+    if not hasattr(builtins, "_orig_print"):
+        builtins._orig_print = builtins.print  # type: ignore[attr-defined]
+
+    orig_print = builtins._orig_print  # type: ignore[attr-defined]
+
+    def print_wrapper(*args, sep: str = " ", end: str = "\n", file=None, flush: bool = False):
+        try:
+            msg = sep.join(str(a) for a in args)
+            # Log without trailing end to keep one line per print call
+            logger.info(msg)
+        except Exception:
+            # Never block printing due to logging error
+            pass
+        return orig_print(*args, sep=sep, end=end, file=file, flush=flush)
+
+    if builtins.print is not print_wrapper:
+        builtins.print = print_wrapper  # type: ignore[assignment]
+
+    _setup_logging_once._done = True  # type: ignore[attr-defined]
+    try:
+        logger.info("Logging initialized")
+    except Exception:
+        pass
 
 
 def _is_csv_target(arg: str) -> bool:
@@ -72,6 +133,9 @@ def _dispatch():
     finally:
         sys.argv = old_argv
 
+
+# Initialize logging as soon as module is imported
+_setup_logging_once()
 
 if __name__ == "__main__":
     _dispatch()
