@@ -121,3 +121,24 @@ Behavior:
    Raindrop: python main.py --source=raindrop C:\\path\\to\\raindrop-export.csv
 
 If you see "[✓] Xong.", the run finished.
+
+
+## 10) API mode (Raindrop) — --call-api
+If you prefer to send items directly to the MyMind API (without launching Edge), you can enable API mode for the Raindrop source.
+
+Auth (choose one):
+- Set environment variable MYMIND_COOKIES to your cookie string that includes _jwt (and optionally _cid), e.g.:
+  - PowerShell: $env:MYMIND_COOKIES = "_cid=...; _jwt=eyJhbGciOi..."
+- Or set MYMIND_JWT to your JWT token only; the tool will send it as a cookie: _jwt=<token>
+  - PowerShell: $env:MYMIND_JWT = "eyJhbGciOi..."
+
+Usage examples (PowerShell):
+- Default CSV in project root:
+  - python main.py --source=raindrop --call-api
+- Specific CSV path (path or file:// URL):
+  - python main.py --source=raindrop --call-api C:\\path\\to\\raindrop-export.csv
+
+Notes:
+- For each URL, the tool POSTs to https://access.mymind.com/objects a Note payload containing a link to the URL (similar to your browser request).
+- Retries are minimal; check console output for [WARN] lines if any URL fails.
+- This mode skips launching a browser and extensions.

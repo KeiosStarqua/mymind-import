@@ -1,7 +1,11 @@
 import sys
 import csv
+import os
+import json
+import time
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
+from urllib import request as urlrequest, error as urlerror
 from playwright.sync_api import sync_playwright
 
 from restore_fabric.os_utils import resolve_edge_profile_dir, is_macos
@@ -59,19 +63,22 @@ def get_urls_from_csv(csv_path: Path) -> list[str]:
     return normalize_filter(urls)
 
 
-def _parse_args(args: list[str]) -> tuple[bool, str | None]:
-    """Trả về (directly, path)."""
+def _parse_args(args: list[str]) -> tuple[bool, bool, str | None]:
+    """Trả về (directly, call_api, path)."""
     directly = False
+    call_api = False
     path: str | None = None
     for a in args:
         if a == "--directly":
             directly = True
+        elif a == "--call-api":
+            call_api = True
         elif a.startswith("--"):
             # bỏ qua flag khác
             continue
         else:
             path = a
-    return directly, path
+    return directly, call_api, path
 
 
 def run_urls_directly(context, urls: list[str], config: RunConfig | None = None) -> RunSummary:
@@ -143,11 +150,131 @@ def run_urls_directly(context, urls: list[str], config: RunConfig | None = None)
     return RunSummary(total=len(items), ok=ok, failed=failed)
 
 
+def _build_note_payload(url: str) -> dict:
+    return {
+        "title": "",
+        "prose": {
+            "type": "doc",
+            "content": [
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "marks": [
+                                {
+                                    "type": "link",
+                                    "attrs": {
+                                        "href": url,
+                                        "target": "_blank",
+                                        "rel": "noopener noreferrer nofollow",
+                                        "class": None,
+                                    },
+                                }
+                            ],
+                            "text": url,
+                        }
+                    ],
+                }
+            ],
+        },
+        "type": "Note",
+    }
+
+
+def _mymind_api_headers(jwt: str | None, cookies: str | None) -> dict:
+    headers = {
+        "accept": "application/json",
+        "content-type": "application/json",
+        "origin": "https://access.mymind.com",
+        "user-agent": "restore-fabric/0.1 (+https://github.com/)",
+    }
+    if cookies:
+        headers["Cookie"] = cookies
+    elif jwt:
+        # Use cookie-based auth like the browser does
+        headers["Cookie"] = f"_jwt={jwt}"
+    else:
+        raise RuntimeError("Thiếu thông tin xác thực MyMind. Set MYMIND_JWT hoặc MYMIND_COOKIES.")
+    return headers
+
+
+def send_to_mymind_api(urls: list[str], config: RunConfig | None = None) -> RunSummary:
+    cfg = config or RunConfig()
+    items = list(urls)
+    if cfg.dry_run:
+        if cfg.verbose:
+            for i, u in enumerate(items, 1):
+                print(f"[DRY] {i:03} (api) -> {u}")
+        return RunSummary(total=len(items), ok=0, failed=0)
+
+    endpoint = "https://access.mymind.com/objects"
+    jwt = os.environ.get("MYMIND_JWT")
+    cookies = os.environ.get("MYMIND_COOKIES")
+    headers = _mymind_api_headers(jwt, cookies)
+
+    ok = 0
+    failed = 0
+    for idx, u in enumerate(items, 1):
+        attempt = 0
+        while True:
+            try:
+                payload = _build_note_payload(u)
+                data = json.dumps(payload).encode("utf-8")
+                req = urlrequest.Request(endpoint, data=data, headers=headers, method="POST")
+                with urlrequest.urlopen(req, timeout=30) as resp:
+                    # Accept 200 or 201; read minimal body
+                    status = getattr(resp, "status", resp.getcode())
+                    if status not in (200, 201):
+                        raise RuntimeError(f"HTTP {status}")
+                    # Optionally consume
+                    _ = resp.read()
+                ok += 1
+                if cfg.verbose:
+                    print(f"[{idx:03}] API Save OK -> {u}")
+                if cfg.wait_ms > 0:
+                    time.sleep(cfg.wait_ms / 1000.0)
+                break
+            except Exception as e:
+                attempt += 1
+                if attempt <= cfg.retries:
+                    if cfg.verbose:
+                        print(f"[WARN] API URL #{idx} retry {attempt}/{cfg.retries}: {u} -> {e}")
+                    time.sleep((cfg.backoff_ms * attempt) / 1000.0)
+                    continue
+                failed += 1
+                if cfg.verbose:
+                    print(f"[WARN] API URL #{idx} FAILED: {u} -> {e}")
+                break
+
+    if cfg.verbose:
+        print(f"[i] API finished. Total={len(items)}, OK={ok}, Failed={failed}")
+    return RunSummary(total=len(items), ok=ok, failed=failed)
+
+
 
 def main():
     # Nhận đường dẫn CSV (file:// hoặc path cục bộ)
-    directly, target = _parse_args(sys.argv[1:])
+    directly, call_api, target = _parse_args(sys.argv[1:])
     csv_path = _resolve_csv_path(target)
+
+    urls = get_urls_from_csv(csv_path)
+    if not urls:
+        print("[!] Không tìm thấy URL nào trong CSV.")
+        return
+
+    print(f"[i] Tìm thấy {len(urls)} URL trong CSV.")
+
+    if call_api:
+        summary = send_to_mymind_api(
+            urls=urls,
+            config=RunConfig(wait_ms=500, retries=1, backoff_ms=800, dom_timeout_ms=30000),
+        )
+        if summary.failed == 0:
+            print("[✓] Xong.")
+        else:
+            print(f"[i] Hoàn tất với lỗi: {summary.failed}")
+        return
 
     user_data_dir = resolve_edge_profile_dir()
     if not user_data_dir.exists():
@@ -158,13 +285,6 @@ def main():
 
     print(f"[i] Dùng Edge profile: {user_data_dir}")
     print(f"[i] Đọc CSV: {csv_path}")
-
-    urls = get_urls_from_csv(csv_path)
-    if not urls:
-        print("[!] Không tìm thấy URL nào trong CSV.")
-        return
-
-    print(f"[i] Tìm thấy {len(urls)} URL trong CSV.")
 
     with sync_playwright() as p:
         browser = p.chromium
