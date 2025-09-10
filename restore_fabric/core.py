@@ -2,9 +2,9 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-from .os_utils import resolve_edge_profile_dir, to_file_url, is_macos
+from .os_utils import resolve_edge_profile_dir, to_file_url
 from .bookmarks import extract_urls_in_dt, normalize_filter, wait_ready
-from .hotkeys import press_browser_shortcut_os_level
+from .mymind import trigger_mymind_save_os
 
 
 DEFAULT_FILE_URL = r"file:///C:/Users/taqua/Downloads/Fabric%20Export%201757337198203/Bookmarks.html"
@@ -57,8 +57,7 @@ def main():
                     wait_ready(page)
                     page.evaluate("document.body && document.body.focus && document.body.focus()")
                     # Gửi phím tắt cấp hệ điều hành để kích hoạt chrome.commands của extension
-                    combo = "Ctrl+Shift+X" if not is_macos() else "Meta+Shift+X"
-                    press_browser_shortcut_os_level(combo)
+                    trigger_mymind_save_os()
                     page.wait_for_timeout(5000)
                     print(f"[{i:03}] Hotkey OK -> {u}")
                 except Exception as e:
